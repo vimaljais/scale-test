@@ -1,2 +1,55 @@
 .env
 
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment files (examples kept separately)
+# .env.example
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-lock.yaml
+package-lock.json
+
+# Next.js
+.next/
+out/
+.vercel/
+
+# Go
+bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Build / Coverage
+dist/
+build/
+coverage/
+coverage.out
+
+# IDEs
+.vscode/
+.idea/
+*.iml
+
+# Logs
+logs/
+*.log
+
+# Docker
+docker-compose.override.yml
+
+# DB / misc
+*.sqlite
+*.db
+.env
+

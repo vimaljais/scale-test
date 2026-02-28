@@ -1,0 +1,20 @@
+# Go
+bin/
+*.exe
+*.out
+vendor/
+
+# Environment
+.env
+.env.*
+
+# Tooling
+coverage.out
+
+# Editor
+.vscode/
+.idea/
+
+# Misc
+*.db
+*.sqlite
