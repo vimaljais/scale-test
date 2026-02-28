@@ -1,64 +1,183 @@
-import Image from "next/image";
+'use client';
+
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { Streamdown } from 'streamdown';
+
+type ChatMessage = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+const apiBase =
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') || 'http://localhost:8000';
 
 export default function Home() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState('');
+  const [isStreaming, setIsStreaming] = useState(false);
+  const scrollAnchorRef = useRef<HTMLDivElement>(null);
+
+  const canSend = useMemo(() => input.trim().length > 0 && !isStreaming, [input, isStreaming]);
+
+  // auto-scroll to bottom whenever messages update while streaming, or when done
+  useEffect(() => {
+    if (isStreaming || messages.length > 0) {
+      scrollAnchorRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, isStreaming]);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canSend) return;
+
+    const userText = input.trim();
+    const nextMessages: ChatMessage[] = [
+      ...messages,
+      { role: 'user', content: userText },
+      { role: 'assistant', content: '' },
+    ];
+
+    setMessages(nextMessages);
+    setInput('');
+    setIsStreaming(true);
+
+    try {
+      const response = await fetch(`${apiBase}/chat`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        body: JSON.stringify({
+          messages: nextMessages
+            .filter((m) => m.content.length > 0)
+            .map((m) => ({ role: m.role, content: m.content })),
+        }),
+      });
+
+      if (!response.ok || !response.body) {
+        throw new Error(`Request failed: ${response.status}`);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split('\n\n');
+        buffer = events.pop() || '';
+
+        for (const eventChunk of events) {
+          const lines = eventChunk.split('\n');
+          const dataLine = lines.find((line) => line.startsWith('data:'));
+          if (!dataLine) continue;
+
+          const data = dataLine.slice(5).trim();
+          if (!data || data === '[DONE]') continue;
+
+          try {
+            const parsed = JSON.parse(data) as { type?: string; token?: string; message?: string };
+            if (parsed.type === 'token' && parsed.token) {
+              setMessages((prev) => {
+                const copy = [...prev];
+                if (copy.length === 0) return copy;
+                const lastIndex = copy.length - 1;
+                if (copy[lastIndex].role !== 'assistant') return copy;
+                copy[lastIndex] = {
+                  ...copy[lastIndex],
+                  content: copy[lastIndex].content + parsed.token,
+                };
+                return copy;
+              });
+            }
+            if (parsed.message) {
+              throw new Error(parsed.message);
+            }
+          } catch {
+            continue;
+          }
+        }
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      setMessages((prev) => {
+        const copy = [...prev];
+        if (copy.length > 0 && copy[copy.length - 1].role === 'assistant') {
+          copy[copy.length - 1] = {
+            role: 'assistant',
+            content: `Error: ${message}`,
+          };
+        }
+        return copy;
+      });
+    } finally {
+      setIsStreaming(false);
+    }
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className="min-h-screen bg-zinc-950 text-zinc-100">
+      <main className="mx-auto flex h-screen max-w-4xl flex-col p-4">
+        <header className="mb-4 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
+          <h1 className="text-xl font-semibold">Quant AI Chat</h1>
+          <p className="mt-1 text-sm text-zinc-400">
+            Frontend streams from NestJS <code>/chat</code> via SSE (LM Studio backend).
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+        </header>
+
+        <section className="flex-1 space-y-3 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900 p-4">
+          {messages.length === 0 ? (
+            <div className="text-sm text-zinc-500">Ask a question about your market data to start.</div>
+          ) : (
+            messages.map((message, index) => (
+              <div
+                key={`${message.role}-${index}`}
+                className={`max-w-[85%] rounded-xl px-4 py-3 text-sm leading-6 ${
+                  message.role === 'user'
+                    ? 'ml-auto bg-blue-600 text-white'
+                    : 'bg-zinc-800 text-zinc-100'
+                }`}
+              >
+                {message.role === 'user' ? (
+                  message.content
+                ) : message.content === '' && isStreaming ? (
+                  /* waiting for first token — pulsing dots */
+                  <span className="flex items-center gap-1 py-0.5">
+                    <span className="size-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:-0.3s]" />
+                    <span className="size-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:-0.15s]" />
+                    <span className="size-1.5 animate-bounce rounded-full bg-zinc-400" />
+                  </span>
+                ) : (
+                  <Streamdown animated isAnimating={isStreaming && index === messages.length - 1}>
+                    {message.content}
+                  </Streamdown>
+                )}
+              </div>
+            ))
+          )}
+          {/* scroll anchor */}
+          <div ref={scrollAnchorRef} />
+        </section>
+
+        <form onSubmit={onSubmit} className="mt-4 flex gap-2">
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Ask about BTC volume, trend, anomalies..."
+            className="flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm outline-none ring-blue-500 focus:ring"
+          />
+          <button
+            type="submit"
+            disabled={!canSend}
+            className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+            {isStreaming ? 'Streaming…' : 'Send'}
+          </button>
+        </form>
       </main>
     </div>
   );
