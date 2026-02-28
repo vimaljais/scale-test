@@ -122,13 +122,6 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       <main className="mx-auto flex h-screen max-w-4xl flex-col p-4">
-        <header className="mb-4 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-          <h1 className="text-xl font-semibold">Quant AI Chat</h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Frontend streams from NestJS <code>/chat</code> via SSE (LM Studio backend).
-          </p>
-        </header>
-
         <section className="flex-1 space-y-3 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900 p-4">
           {messages.length === 0 ? (
             <div className="text-sm text-zinc-500">Ask a question about your market data to start.</div>
