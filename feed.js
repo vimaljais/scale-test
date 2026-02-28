@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Usage: RPS=100 BOTS=10 SYMBOLS=BTCUSD,ETHUSD URL=http://localhost:3000/trade/async node feed.js
 
-const RPS = parseInt(process.env.RPS || '10', 10);
+const RPS = parseInt(process.env.RPS || '1000', 10);
 const BOTS = parseInt(process.env.BOTS || '5', 10);
 const SYMBOLS = (process.env.SYMBOLS || 'BTCUSD,ETHUSD,ALTUSD').split(',');
 const URL = process.env.URL || 'http://localhost:3000/trade/async';

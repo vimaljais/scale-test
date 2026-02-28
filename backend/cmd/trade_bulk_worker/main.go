@@ -165,7 +165,7 @@ func flushBatch(ctx context.Context, pool *pgxpool.Pool, batch []models.TradePay
 		batchInsert.Queue(
 			`INSERT INTO trades (trade_id, bot_id, symbol, price, quantity, timestamp) 
 			 VALUES ($1, $2, $3, $4, $5, $6) 
-			 ON CONFLICT (trade_id) DO NOTHING`,
+			 ON CONFLICT (trade_id, timestamp) DO NOTHING`,
 			tp.TradeID,
 			tp.BotID,
 			tp.Symbol,

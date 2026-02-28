@@ -24,7 +24,7 @@ services:
       - redpanda
 
   postgres:
-    image: postgres:15-alpine
+    image: timescale/timescaledb:latest-pg15
     environment:
       POSTGRES_USER: quant
       POSTGRES_PASSWORD: password123

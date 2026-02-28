@@ -13,7 +13,6 @@ export class ChatController {
   @Post('chat')
   @HttpCode(200)
   async chat(@Body() body: ChatRequestBody, @Res() res: Response) {
-    console.log('Received chat request with messages:', body.messages);
     const messages = Array.isArray(body?.messages) ? body.messages : [];
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -23,8 +22,8 @@ export class ChatController {
     res.flushHeaders();
 
     try {
-      for await (const token of this.chatService.streamFromLMStudio(messages)) {
-        res.write(`data: ${JSON.stringify({ type: 'token', token })}\n\n`);
+      for await (const event of this.chatService.streamChat(messages)) {
+        res.write(`data: ${JSON.stringify(event)}\n\n`);
       }
 
       res.write('event: done\n');

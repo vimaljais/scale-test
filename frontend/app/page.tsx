@@ -2,10 +2,18 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Streamdown } from 'streamdown';
+import { TradeChart, type OHLCVPoint } from '@/components/TradeChart';
+
+type ChartData = {
+  symbol: string;
+  timeRange: string;
+  data: OHLCVPoint[];
+};
 
 type ChatMessage = {
   role: 'user' | 'assistant';
   content: string;
+  chartData?: ChartData;
 };
 
 const apiBase =
@@ -80,7 +88,15 @@ export default function Home() {
           if (!data || data === '[DONE]') continue;
 
           try {
-            const parsed = JSON.parse(data) as { type?: string; token?: string; message?: string };
+            const parsed = JSON.parse(data) as {
+              type?: string;
+              token?: string;
+              message?: string;
+              symbol?: string;
+              timeRange?: string;
+              data?: OHLCVPoint[];
+            };
+
             if (parsed.type === 'token' && parsed.token) {
               setMessages((prev) => {
                 const copy = [...prev];
@@ -93,7 +109,28 @@ export default function Home() {
                 };
                 return copy;
               });
+            } else if (
+              parsed.type === 'chart_data' &&
+              parsed.symbol &&
+              parsed.data
+            ) {
+              setMessages((prev) => {
+                const copy = [...prev];
+                const lastIndex = copy.length - 1;
+                if (lastIndex < 0 || copy[lastIndex].role !== 'assistant')
+                  return copy;
+                copy[lastIndex] = {
+                  ...copy[lastIndex],
+                  chartData: {
+                    symbol: parsed.symbol!,
+                    timeRange: parsed.timeRange ?? '1h',
+                    data: parsed.data!,
+                  },
+                };
+                return copy;
+              });
             }
+
             if (parsed.message) {
               throw new Error(parsed.message);
             }
@@ -137,7 +174,7 @@ export default function Home() {
               >
                 {message.role === 'user' ? (
                   message.content
-                ) : message.content === '' && isStreaming ? (
+                ) : message.content === '' && !message.chartData && isStreaming ? (
                   /* waiting for first token — pulsing dots */
                   <span className="flex items-center gap-1 py-0.5">
                     <span className="size-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:-0.3s]" />
@@ -145,9 +182,20 @@ export default function Home() {
                     <span className="size-1.5 animate-bounce rounded-full bg-zinc-400" />
                   </span>
                 ) : (
-                  <Streamdown animated isAnimating={isStreaming && index === messages.length - 1}>
-                    {message.content}
-                  </Streamdown>
+                  <>
+                    {message.chartData && (
+                      <TradeChart
+                        symbol={message.chartData.symbol}
+                        timeRange={message.chartData.timeRange}
+                        data={message.chartData.data}
+                      />
+                    )}
+                    {(message.content || (!message.chartData && isStreaming)) && (
+                      <Streamdown animated isAnimating={isStreaming && index === messages.length - 1}>
+                        {message.content}
+                      </Streamdown>
+                    )}
+                  </>
                 )}
               </div>
             ))
